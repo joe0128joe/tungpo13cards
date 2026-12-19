@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>13張計數器（4人圍埋版）</title>
+  <!-- 載入 Inter 字體作為後備，並優先配搭繁體中文系統字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 設計變數：四個方位顏色與深色桌面背景 */
+    :root {
+      --east: #e11d48;   /* 東：紅 */
+      --south: #2563eb;  /* 南：藍 */
+      --west: #16a34a;   /* 西：綠 */
+      --north: #d97706;  /* 北：橙黃 */
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Noto Sans TC", sans-serif;
+      overflow: hidden;
+    }
+
+    /* 十字圍坐網格：左右留空間放旋轉後嘅東、西操作列，上下放北、南 */
+    .board {
+      width: 100vw;
+      height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(76px, 108px) 1fr minmax(76px, 108px);
+      grid-template-rows: minmax(96px, 128px) 1fr minmax(96px, 128px);
+      gap: 10px;
+      padding: 12px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .seat {
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 12px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .seat-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    .label {
+      font-weight: 900;
+      font-size: clamp(1.2rem, 2.6vw, 1.65rem);
+      letter-spacing: 2px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-score {
+      width: clamp(52px, 8vw, 68px);
+      height: clamp(52px, 8vw, 68px);
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-size: clamp(1.45rem, 2.8vw, 1.9rem);
+      font-weight: 900;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background-color 0.12s ease;
+    }
+
+    .btn-score:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-score:active {
+      transform: scale(0.92);
+      background: rgba(255, 255, 255, 0.35);
+    }
+
+    .seat-score {
+      min-width: 64px;
+      text-align: center;
+      font-size: clamp(1.4rem, 3vw, 2rem);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 北：頂部，旋轉 180 度方便對面玩家睇 */
+    .north {
+      grid-column: 2;
+      grid-row: 1;
+      background: var(--north);
+      transform: rotate(180deg);
+    }
+
+    /* 南：底部，正立 */
+    .south {
+      grid-column: 2;
+      grid-row: 3;
+      background: var(--south);
+    }
+
+    /* 西：左邊，旋轉 90 度面向中間 */
+    .west {
+      grid-column: 1;
+      grid-row: 2;
+      background: var(--west);
+    }
+    .west .seat-inner {
+      position: absolute;
+      width: min(56dvh, 420px);
+      max-width: none;
+      transform: rotate(90deg);
+    }
+
+    /* 東：右邊，旋轉 -90 度面向中間 */
+    .east {
+      grid-column: 3;
+      grid-row: 2;
+      background: var(--east);
+    }
+    .east .seat-inner {
+      position: absolute;
+      width: min(56dvh, 420px);
+      max-width: none;
+      transform: rotate(-90deg);
+    }
+
+    /* 中間累積總數區 */
+    .center {
+      grid-column: 2;
+      grid-row: 2;
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 24px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .center-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .center-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      letter-spacing: 1px;
+    }
+
+    .totals {
+      display: grid;
+      grid-template-columns: minmax(68px, 92px) 1fr minmax(68px, 92px);
+      grid-template-rows: minmax(68px, 92px) 1fr minmax(68px, 92px);
+      gap: 6px;
+      flex: 1;
+      min-height: 0;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .total-box {
+      border-radius: 14px;
+      padding: 6px 8px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 4px solid #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      line-height: 1.05;
+    }
+    .total-box.n {
+      grid-column: 2;
+      grid-row: 1;
+      width: 100%;
+      max-width: 210px;
+      border-bottom-color: var(--north);
+      transform: rotate(180deg);
+    }
+    .total-box.s {
+      grid-column: 2;
+      grid-row: 3;
+      width: 100%;
+      max-width: 210px;
+      border-bottom-color: var(--south);
+    }
+    .total-box.w {
+      grid-column: 1;
+      grid-row: 2;
+      width: clamp(106px, 24cqi, 176px);
+      border-bottom-color: var(--west);
+      transform: rotate(90deg);
+    }
+    .total-box.e {
+      grid-column: 3;
+      grid-row: 2;
+      width: clamp(106px, 24cqi, 176px);
+      border-bottom-color: var(--east);
+      transform: rotate(-90deg);
+    }
+
+    .total-core {
+      grid-column: 2;
+      grid-row: 2;
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      text-align: center;
+      font-size: clamp(1rem, 2.2vw, 1.45rem);
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+    .total-core.balanced {
+      color: #4ade80;
+      background: rgba(22, 163, 74, 0.18);
+      border-color: rgba(74, 222, 128, 0.45);
+    }
+    .total-core.unbalanced {
+      color: #f87171;
+      background: rgba(220, 38, 38, 0.18);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .total-name {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+    .total-num {
+      font-size: clamp(1.55rem, 3.6vw, 2.45rem);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn-tool {
+      flex: 1;
+      padding: 12px 10px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #334155;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-tool:hover:not(:disabled) {
+      background: #475569;
+    }
+
+    .btn-tool:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .btn-tool:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-tool.danger {
+      background: #991b1b;
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+
+    .btn-tool.danger:hover:not(:disabled) {
+      background: #b91c1c;
+    }
+
+    /* 歸零二次確認面板（取代原生 confirm） */
+    .confirm-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .confirm-backdrop.open {
+      display: flex;
+    }
+
+    .confirm-card {
+      width: 100%;
+      max-width: 340px;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+      text-align: center;
+    }
+
+    .confirm-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .confirm-desc {
+      font-size: 0.92rem;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+    }
+
+    /* 細螢幕自適應微調 */
+    @media (max-width: 640px) {
+      .board {
+        grid-template-columns: 64px 1fr 64px;
+        grid-template-rows: 88px 1fr 88px;
+        gap: 6px;
+        padding: 8px;
+      }
+      .center {
+        padding: 10px;
+        border-radius: 18px;
+      }
+      .total-box {
+        padding: 4px 6px;
+        border-radius: 10px;
+      }
+      .totals {
+        grid-template-columns: 54px 1fr 54px;
+        grid-template-rows: 58px 1fr 58px;
+        gap: 4px;
+      }
+      .total-box.w,
+      .total-box.e {
+        width: 102px;
+      }
+      .total-num {
+        font-size: clamp(1.35rem, 4.5vw, 1.8rem);
+      }
+      .btn-tool {
+        padding: 10px 6px;
+        font-size: 0.85rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 4 人圍坐十字棋盤 -->
+  <main class="board" aria-label="13張計數器">
+    <!-- 北（頂部，旋轉 180 度） -->
+    <section class="seat north" aria-label="北家計分">
+      <div class="seat-inner">
+        <span class="label">北</span>
+        <div class="controls">
+          <button type="button" class="btn-score" onclick="changeScore('N', -1)" aria-label="北家減一">-1</button>
+          <span class="seat-score" id="seat-N">0</span>
+          <button type="button" class="btn-score" onclick="changeScore('N', 1)" aria-label="北家加一">+1</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 西（左邊，旋轉 90 度） -->
+    <section class="seat west" aria-label="西家計分">
+      <div class="seat-inner">
+        <span class="label">西</span>
+        <div class="controls">
+          <button type="button" class="btn-score" onclick="changeScore('W', -1)" aria-label="西家減一">-1</button>
+          <span class="seat-score" id="seat-W">0</span>
+          <button type="button" class="btn-score" onclick="changeScore('W', 1)" aria-label="西家加一">+1</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中間：累積總數與操作掣 -->
+    <section class="center" aria-label="累積總數">
+      <div class="center-header">
+        <div class="center-title">總分核對</div>
+      </div>
+
+      <div class="totals">
+        <div class="total-box n">
+          <div class="total-name">北</div>
+          <div class="total-num" id="total-N">0</div>
+        </div>
+        <div class="total-box w">
+          <div class="total-name">西</div>
+          <div class="total-num" id="total-W">0</div>
+        </div>
+        <div class="total-core balanced" id="balance-status">啱數!</div>
+        <div class="total-box e">
+          <div class="total-name">東</div>
+          <div class="total-num" id="total-E">0</div>
+        </div>
+        <div class="total-box s">
+          <div class="total-name">南</div>
+          <div class="total-num" id="total-S">0</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn-tool danger" onclick="openResetModal()">歸零</button>
+      </div>
+    </section>
+
+    <!-- 東（右邊，旋轉 -90 度） -->
+    <section class="seat east" aria-label="東家計分">
+      <div class="seat-inner">
+        <span class="label">東</span>
+        <div class="controls">
+          <button type="button" class="btn-score" onclick="changeScore('E', -1)" aria-label="東家減一">-1</button>
+          <span class="seat-score" id="seat-E">0</span>
+          <button type="button" class="btn-score" onclick="changeScore('E', 1)" aria-label="東家加一">+1</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 南（底部，正立） -->
+    <section class="seat south" aria-label="南家計分">
+      <div class="seat-inner">
+        <span class="label">南</span>
+        <div class="controls">
+          <button type="button" class="btn-score" onclick="changeScore('S', -1)" aria-label="南家減一">-1</button>
+          <span class="seat-score" id="seat-S">0</span>
+          <button type="button" class="btn-score" onclick="changeScore('S', 1)" aria-label="南家加一">+1</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 歸零確認對話框 -->
+  <div class="confirm-backdrop" id="reset-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+    <div class="confirm-card">
+      <div class="confirm-title" id="reset-title">確定全部歸零？</div>
+      <div class="confirm-desc">東、南、西、北總分都會清空。</div>
+      <div class="actions">
+        <button type="button" class="btn-tool" onclick="closeResetModal()">取消</button>
+        <button type="button" class="btn-tool danger" onclick="confirmReset()">確定歸零</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 儲存鍵名與四個方位常數
+    const STORAGE_KEY = "thirteen_cards_scores_v1";
+    const SEATS = ["E", "S", "W", "N"];
+
+    // 狀態結構：只保留四家分數
+    let state = {
+      scores: { E: 0, S: 0, W: 0, N: 0 }
+    };
+
+    /**
+     * 從 localStorage 載入分數狀態，含容錯處理
+     */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && parsed.scores) {
+          state = {
+            scores: {
+              E: Number(parsed.scores.E) || 0,
+              S: Number(parsed.scores.S) || 0,
+              W: Number(parsed.scores.W) || 0,
+              N: Number(parsed.scores.N) || 0
+            }
+          };
+        }
+      } catch (err) {
+        // 讀取失敗時沿用預設 0 分
+      }
+    }
+
+    /**
+     * 將目前分數寫入 localStorage
+     */
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        // 儲存失敗時不中斷計分
+      }
+    }
+
+    /**
+     * 格式化分數顯示（正數加上 + 號）
+     */
+    function formatScore(n) {
+      return n > 0 ? `+${n}` : `${n}`;
+    }
+
+    /**
+     * 重新渲染四個方位分數及零和核對狀態
+     */
+    function render() {
+      let sum = 0;
+      for (const seat of SEATS) {
+        const val = state.scores[seat];
+        sum += val;
+        const formatted = formatScore(val);
+        const seatEl = document.getElementById(`seat-${seat}`);
+        const totalEl = document.getElementById(`total-${seat}`);
+        if (seatEl) seatEl.textContent = formatted;
+        if (totalEl) totalEl.textContent = formatted;
+      }
+
+      const statusEl = document.getElementById("balance-status");
+      if (statusEl) {
+        const isBalanced = sum === 0;
+        statusEl.textContent = isBalanced ? "啱數!" : "唔啱數!";
+        statusEl.classList.toggle("balanced", isBalanced);
+        statusEl.classList.toggle("unbalanced", !isBalanced);
+      }
+    }
+
+    /**
+     * 調整指定方位分數（+1 或 -1）
+     */
+    function changeScore(seat, delta) {
+      if (!SEATS.includes(seat)) return;
+      state.scores[seat] += delta;
+      saveState();
+      render();
+    }
+
+    /**
+     * 開啟歸零確認對話框
+     */
+    function openResetModal() {
+      const modal = document.getElementById("reset-modal");
+      if (modal) modal.classList.add("open");
+    }
+
+    /**
+     * 關閉歸零確認對話框
+     */
+    function closeResetModal() {
+      const modal = document.getElementById("reset-modal");
+      if (modal) modal.classList.remove("open");
+    }
+
+    /**
+     * 執行全部歸零
+     */
+    function confirmReset() {
+      state = {
+        scores: { E: 0, S: 0, W: 0, N: 0 }
+      };
+      saveState();
+      render();
+      closeResetModal();
+    }
+
+    // 初始化
+    loadState();
+    render();
+  </script>
+</body>
+</html>
